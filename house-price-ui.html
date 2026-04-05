@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>House Price Explorer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: sans-serif; background: #f5f5f5; color: #222; }
+
+  header {
+    background: #2c5f2e;
+    color: white;
+    padding: 16px 24px;
+    font-size: 1.2rem;
+    font-weight: bold;
+  }
+
+  .filters {
+    background: white;
+    padding: 16px 24px;
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    border-bottom: 1px solid #ddd;
+  }
+
+  .filter-group { display: flex; flex-direction: column; gap: 4px; }
+  .filter-group label { font-size: 0.78rem; color: #666; font-weight: 600; text-transform: uppercase; }
+  .filter-group select {
+    padding: 7px 10px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    background: white;
+    min-width: 140px;
+  }
+
+  button {
+    padding: 8px 20px;
+    background: #2c5f2e;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+  button:hover { background: #3a7a3d; }
+
+  .results-info {
+    padding: 12px 24px;
+    font-size: 0.88rem;
+    color: #555;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 16px;
+    padding: 0 24px 24px;
+  }
+
+  .card {
+    background: white;
+    border-radius: 8px;
+    border: 1px solid #e0e0e0;
+    padding: 16px;
+  }
+
+  .card-price {
+    font-size: 1.3rem;
+    font-weight: bold;
+    color: #2c5f2e;
+    margin-bottom: 4px;
+  }
+
+  .card-city { font-size: 0.85rem; color: #666; margin-bottom: 10px; }
+
+  .card-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .pill {
+    background: #f0f0f0;
+    border-radius: 20px;
+    padding: 3px 10px;
+    font-size: 0.78rem;
+    color: #444;
+  }
+
+  .empty {
+    grid-column: 1/-1;
+    text-align: center;
+    padding: 40px;
+    color: #999;
+  }
+</style>
+</head>
+<body>
+
+<header>&#127968; House Price Explorer</header>
+
+<div class="filters">
+  <div class="filter-group">
+    <label>City</label>
+    <select id="citySelect">
+      <option value="all">All Cities</option>
+    </select>
+  </div>
+  <div class="filter-group">
+    <label>Bedrooms</label>
+    <select id="bedsSelect">
+      <option value="all">Any</option>
+      <option value="1">1</option>
+      <option value="2">2</option>
+      <option value="3">3</option>
+      <option value="4">4</option>
+      <option value="5">5+</option>
+    </select>
+  </div>
+  <div class="filter-group">
+    <label>Max Price (INR)</label>
+    <select id="priceSelect">
+      <option value="999999999">Any</option>
+      <option value="50000000">Up to &#8377;5 Cr</option>
+      <option value="70000000">Up to &#8377;7 Cr</option>
+      <option value="90000000">Up to &#8377;9 Cr</option>
+      <option value="110000000">Up to &#8377;11 Cr</option>
+      <option value="130000000">Up to &#8377;13 Cr</option>
+    </select>
+  </div>
+  <div class="filter-group">
+    <label>Condition</label>
+    <select id="condSelect">
+      <option value="all">Any</option>
+      <option value="5">Excellent (5)</option>
+      <option value="4">Good (4)</option>
+      <option value="3">Average (3)</option>
+      <option value="2">Fair (2)</option>
+      <option value="1">Poor (1)</option>
+    </select>
+  </div>
+  <button onclick="applyFilters()">Search</button>
+  <button onclick="resetFilters()" style="background:#888;">Reset</button>
+</div>
+
+<div class="results-info" id="resultsInfo">Loading...</div>
+
+<div class="grid" id="grid"></div>
+
+<script>
+const CITIES = ['Seattle','Bellevue','Redmond','Kirkland','Renton','Issaquah','Sammamish','Kent','Auburn','Shoreline','Burien','Federal Way','Lynnwood','Bothell','Kenmore','Mercer Island'];
+const STREETS = ['Oak Lane','Maple Ave','Cedar Dr','Pine St','Elm Ct','Birch Way','Fir Rd','Alder Blvd'];
+
+function rng(seed) {
+  let s = seed;
+  return function() { s = (s * 1664525 + 1013904223) & 0xffffffff; return (s >>> 0) / 4294967296; };
+}
+const rand = rng(42);
+
+// USD to INR conversion rate
+const USD_TO_INR = 83;
+
+const houses = Array.from({length: 320}, function(_, i) {
+  const city = CITIES[Math.floor(rand() * CITIES.length)];
+  const bedrooms = Math.floor(rand() * 4) + 1;
+  const sqft = Math.round(300 + rand() * 1650);
+  const yr_built = Math.round(1940 + rand() * 80);
+  const condition = Math.floor(rand() * 5) + 1;
+  const floors = rand() > 0.5 ? 2 : 1;
+  const base = 180000 + sqft * 180 + bedrooms * 15000 + (yr_built - 1940) * 1200 + condition * 22000
+    + (city === 'Bellevue' || city === 'Mercer Island' ? 90000 : city === 'Seattle' ? 40000 : 0)
+    + rand() * 60000 - 30000;
+  const priceUSD = Math.round(Math.max(120000, Math.min(1800000, base)));
+  const price = Math.round(priceUSD * USD_TO_INR);
+  const street = Math.floor(rand()*9000+100) + ' ' + STREETS[Math.floor(rand()*STREETS.length)];
+  return { city: city, bedrooms: bedrooms, sqft: sqft, yr_built: yr_built, condition: condition, floors: floors, price: price, street: street };
+});
+
+// Populate city dropdown
+const cities = [...new Set(houses.map(function(h){ return h.city; }))].sort();
+const sel = document.getElementById('citySelect');
+cities.forEach(function(c){ sel.innerHTML += '<option value="' + c + '">' + c + '</option>'; });
+
+function fmt(n) {
+  if (n >= 10000000) return '\u20B9' + (n/10000000).toFixed(2) + ' Cr';
+  if (n >= 100000)   return '\u20B9' + (n/100000).toFixed(1) + ' L';
+  return '\u20B9' + n.toLocaleString('en-IN');
+}
+
+function applyFilters() {
+  const city     = document.getElementById('citySelect').value;
+  const beds     = document.getElementById('bedsSelect').value;
+  const maxPrice = parseInt(document.getElementById('priceSelect').value);
+  const cond     = document.getElementById('condSelect').value;
+
+  const filtered = houses.filter(function(h) {
+    if (city !== 'all' && h.city !== city) return false;
+    if (beds !== 'all') {
+      const b = parseInt(beds);
+      if (b === 5) { if (h.bedrooms < 5) return false; }
+      else         { if (h.bedrooms !== b) return false; }
+    }
+    if (h.price > maxPrice) return false;
+    if (cond !== 'all' && h.condition !== parseInt(cond)) return false;
+    return true;
+  });
+
+  document.getElementById('resultsInfo').textContent = filtered.length + ' properties found';
+
+  const grid = document.getElementById('grid');
+  if (!filtered.length) {
+    grid.innerHTML = '<div class="empty">No properties match your filters.</div>';
+    return;
+  }
+
+  grid.innerHTML = filtered.slice(0, 24).map(function(h, idx) {
+    return '<div class="card">' +
+      '<div class="card-price">' + fmt(h.price) + '</div>' +
+      '<div class="card-city">&#128205; ' + h.street + ', ' + h.city + '</div>' +
+      '<div class="card-details">' +
+        '<span class="pill">&#128716; ' + h.bedrooms + ' bed</span>' +
+        '<span class="pill">&#128207; ' + h.sqft + ' sqft</span>' +
+        '<span class="pill">&#127959; ' + h.floors + ' floor</span>' +
+        '<span class="pill">&#11088; Cond. ' + h.condition + '</span>' +
+        '<span class="pill">&#128197; ' + h.yr_built + '</span>' +
+      '</div></div>';
+  }).join('');
+}
+
+function resetFilters() {
+  document.getElementById('citySelect').value  = 'all';
+  document.getElementById('bedsSelect').value  = 'all';
+  document.getElementById('priceSelect').value = '999999999';
+  document.getElementById('condSelect').value  = 'all';
+  applyFilters();
+}
+
+applyFilters();
+</script>
+</body>
+</html>
